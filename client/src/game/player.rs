@@ -1,4 +1,4 @@
-use bevy::{prelude::*, utils::warn};
+use bevy::prelude::*;
 
 use crate::GameState;
 
@@ -8,15 +8,6 @@ pub struct Position {
     pub value: Vec2
 }
 
-#[derive(Component)]
-struct AnimationIndices {
-    first: usize, 
-    last: usize
-}
-
-#[derive(Component, Deref, DerefMut)]
-struct AnimationTimer(Timer);
-
 #[derive(Component, Debug)]
 pub struct Player;
 
@@ -25,48 +16,40 @@ pub struct PlayerPlugin;
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(OnEnter(GameState::InGame), spawn_player);
-        app.add_systems(Update, (animate_sprite, move_player).run_if(in_state(GameState::InGame)));
-    }
-}
-
-fn animate_sprite(
-    time: Res<Time>,
-    mut query: Query<(&AnimationIndices, &mut AnimationTimer, &mut TextureAtlas)>,
-) {
-    for (indices, mut timer, mut atlas) in &mut query {
-        timer.tick(time.delta());
-        if timer.just_finished() {
-            atlas.index = if atlas.index == indices.last {
-                indices.first
-            } else {
-                atlas.index + 1
-            };
-        }
+        app.add_systems(Update, move_player.run_if(in_state(GameState::InGame)));
     }
 }
 
 fn spawn_player(
-    mut commands: Commands, 
+    mut commands: Commands,
     asset_server: Res<AssetServer>,
-    mut texture_atlas_layouts: ResMut<Assets<TextureAtlasLayout>>
+    mut atlases: ResMut<Assets<TextureAtlasLayout>>,
 ) {
-    let texture = asset_server.load("knight_m_idle_anim.png");
-    let layout = TextureAtlasLayout::from_grid(Vec2::new(16., 32.), 4, 1, None, None);
-    let texture_atlas_layout = texture_atlas_layouts.add(layout);
-    let animation_indices = AnimationIndices { first: 1, last: 3 };
+    const NUM_COLUMNS: usize = 14;
+    const NUM_ROWS: usize = 11;
+    const TILE_SIZE: f32 = 64.0;
 
-    commands.spawn((
-        SpriteSheetBundle {
-            texture,
-            atlas: TextureAtlas {
-                layout: texture_atlas_layout,
-                index: animation_indices.first
+    let tiles_handle = asset_server.load("tileset.png");
+    let layout = TextureAtlasLayout::from_grid(Vec2::new(TILE_SIZE, TILE_SIZE), NUM_COLUMNS, NUM_ROWS, None, None);
+    let layout_handle = atlases.add(layout);
+
+    commands.spawn((SpriteSheetBundle {
+        atlas: TextureAtlas {
+            layout: layout_handle.clone(),
+            index: 112
+        },
+        sprite: Sprite::default(),
+        texture: tiles_handle.clone(),
+        transform: Transform {
+            translation: Vec3 {
+                x: 0.0, 
+                y: 0.0,
+                z: 1.0,
             },
-            transform: Transform::from_scale(Vec3::splat(6.0)),
             ..default()
-        }, 
-        Player {}
-    ));
+        },
+        ..default()
+    }, Player{}));
 }
 
 fn move_player(

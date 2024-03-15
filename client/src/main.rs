@@ -1,9 +1,10 @@
 mod menu;
 mod game;
 mod camera;
+mod asset_loader;
 
 use bevy::prelude::*;
-use {menu::MenuPlugin, game::GamePlugin, camera::CameraPlugin};
+use {camera::CameraPlugin, asset_loader::AssetLoaderPlugin, menu::MenuPlugin, game::GamePlugin};
 
 #[derive(Clone, Copy, Default, Eq, PartialEq, Debug, Hash, States)]
 enum GameState {
@@ -14,11 +15,10 @@ enum GameState {
 
 fn main() {
     App::new()
-        // Bevy built-ins
-        .insert_resource(ClearColor(Color::rgb(0.1,0.0,0.15)))
+        // Bevy built-ins.
         .add_plugins(DefaultPlugins)
         .init_state::<GameState>()
-        // User configured plugins.
-        .add_plugins((CameraPlugin, MenuPlugin, GamePlugin))
+        // User defined plugins.
+        .add_plugins((CameraPlugin, AssetLoaderPlugin, MenuPlugin, GamePlugin))
         .run();
 }
