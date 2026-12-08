@@ -1,6 +1,15 @@
 [workspace]
+resolver = "2"
 
 members = [
     "client",
     "server",
 ]
+
+# Light optimisation for our own code, full optimisation for dependencies:
+# Bevy is very slow in a plain debug build.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3

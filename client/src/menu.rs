@@ -2,114 +2,82 @@ use bevy::{app::AppExit, prelude::*};
 
 use crate::GameState;
 
+const NORMAL_BUTTON: Color = Color::srgb(0.15, 0.15, 0.15);
+const HOVERED_BUTTON: Color = Color::srgb(0.25, 0.25, 0.25);
+
 pub struct MenuPlugin;
 
 impl Plugin for MenuPlugin {
     fn build(&self, app: &mut App) {
-        app
-            .add_systems(OnEnter(GameState::Menu), menu_setup)
-            .add_systems(OnExit(GameState::Menu), despawn_screen::<Menu>)
+        app.add_systems(OnEnter(GameState::Menu), menu_setup)
             .add_systems(Update, menu_action.run_if(in_state(GameState::Menu)));
     }
 }
 
-#[derive(Component)]
-struct Menu;
-
-#[derive(Component)]
+#[derive(Component, Clone, Copy)]
 enum MenuButton {
     Play,
-    Quit
+    Quit,
 }
 
 fn menu_setup(mut commands: Commands) {
-    let button_style = Style {
-        width: Val::Px(250.0),
-        height: Val::Px(65.0),
-        justify_content: JustifyContent::Center,
-        align_items: AlignItems::Center,
-        ..default()
-    };
-    let button_text_style = TextStyle {
-        font_size: 40.0,
-        color: Color::rgb(0.9, 0.9, 0.9),
-        ..default()
-    };
-
     commands
         .spawn((
-            NodeBundle {
-                style: Style {
-                    width: Val::Percent(100.0),
-                    height: Val::Percent(100.0),
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    ..default()
-                },
+            Node {
+                width: percent(100),
+                height: percent(100),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                row_gap: px(20),
                 ..default()
             },
-            Menu,
+            DespawnOnExit(GameState::Menu),
         ))
         .with_children(|parent| {
-            parent 
-                .spawn(NodeBundle {
-                    style: Style {
-                        flex_direction: FlexDirection::Column,
+            for (action, text) in [(MenuButton::Play, "Play"), (MenuButton::Quit, "Quit")] {
+                parent.spawn((
+                    Button,
+                    action,
+                    Node {
+                        width: px(250),
+                        height: px(65),
+                        justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
-                        row_gap: Val::Px(20.0),
                         ..default()
                     },
-                    background_color: Color::BLACK.into(),
-                    ..default()
-                })
-                .with_children(|parent| {
-                    for (action, text) in [
-                        (MenuButton::Play, "Play"), 
-                        (MenuButton::Quit, "Quit")
-                    ] {
-                            parent 
-                                .spawn((
-                                    ButtonBundle {
-                                        style: button_style.clone(),
-                                        ..default()
-                                    },
-                                    action,
-                                ))
-                                .with_children(|parent| {
-                                    parent.spawn(TextBundle::from_section(
-                                        text, 
-                                        button_text_style.clone()
-                                    ));
-                                });
-                        }
-                });
+                    BackgroundColor(NORMAL_BUTTON),
+                    children![(
+                        Text::new(text),
+                        TextFont {
+                            font_size: FontSize::Px(40.0),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(0.9, 0.9, 0.9)),
+                    )],
+                ));
+            }
         });
 }
 
 fn menu_action(
-        interaction_query: Query<
-            (&Interaction, &MenuButton),
-            (Changed<Interaction>, With<Button>),
-        >,
-        mut app_exit_events: EventWriter<AppExit>,
-        mut game_state: ResMut<NextState<GameState>>,
+    mut interaction_query: Query<
+        (&Interaction, &MenuButton, &mut BackgroundColor),
+        (Changed<Interaction>, With<Button>),
+    >,
+    mut app_exit: MessageWriter<AppExit>,
+    mut game_state: ResMut<NextState<GameState>>,
 ) {
-    for (interaction, menu_button) in &interaction_query {
-        if *interaction == Interaction::Pressed {
-            match menu_button {
+    for (interaction, menu_button, mut color) in &mut interaction_query {
+        match *interaction {
+            Interaction::Pressed => match menu_button {
+                MenuButton::Play => game_state.set(GameState::InGame),
                 MenuButton::Quit => {
-                    app_exit_events.send(AppExit);
+                    app_exit.write(AppExit::Success);
                 }
-                MenuButton::Play => {
-                    game_state.set(GameState::InGame)
-                }
-            }
+            },
+            Interaction::Hovered => *color = HOVERED_BUTTON.into(),
+            Interaction::None => *color = NORMAL_BUTTON.into(),
         }
-    }
-}
-
-fn despawn_screen<T: Component>(mut commands: Commands, to_despawn: Query<Entity, With<T>>) {
-    for entity in &to_despawn {
-        commands.entity(entity).despawn_recursive();
     }
 }

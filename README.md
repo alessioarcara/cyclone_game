@@ -2,6 +2,16 @@
 
 Welcome to the repository of my upcoming game. This game is a top-down 2D multiplayer arena brawler set in a destructible arena. Players will engage in fast-paced combat, wielding a variety of weapons and spells.
 
-## Interested?
+## Run
 
-For a deep dive into the game's mechanics, features, and development roadmap, please check out my comprehensive <a href="http://argonauta.synology.me:3000/s/tGLkb2X7p">Game Design Document (GDD)</a>.
+```sh
+cargo run -p client
+```
+
+From inside tmux on macOS the window opens but gets no keyboard input. Launch it through `open` instead:
+
+```sh
+cargo build -p client && open --env BEVY_ASSET_ROOT=$PWD/client ./target/debug/client
+```
+
+Move with the arrow keys or WASD, reverse the sword's rotation with Space, go back to the menu with Esc, show or hide the hitboxes with F1.
