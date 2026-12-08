@@ -1,64 +1,83 @@
-use super::{GameObject, Resources, Map, game::Game};
-use macroquad::prelude::*;
+use bevy::{app::AppExit, prelude::*};
 
-enum MenuOption {
-    HostGame,
-    JoinGame
-}
+use crate::GameState;
 
-impl MenuOption {
-    fn to_string(&self) -> &str {
-        match self {
-            MenuOption::HostGame => "Host Game",
-            MenuOption::JoinGame => "Join Game",
-        }
+const NORMAL_BUTTON: Color = Color::srgb(0.15, 0.15, 0.15);
+const HOVERED_BUTTON: Color = Color::srgb(0.25, 0.25, 0.25);
+
+pub struct MenuPlugin;
+
+impl Plugin for MenuPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(OnEnter(GameState::Menu), menu_setup)
+            .add_systems(Update, menu_action.run_if(in_state(GameState::Menu)));
     }
 }
 
-pub struct Menu {
-    options: Vec<MenuOption>,
-    selected_index: usize,
+#[derive(Component, Clone, Copy)]
+enum MenuButton {
+    Play,
+    Quit,
 }
 
-impl Menu {
-    pub fn new() -> Self {
-        Self {
-            options: vec![MenuOption::HostGame, MenuOption::JoinGame],
-            selected_index: 0,
-        }
-    }
-}
-
-impl GameObject for Menu {
-    fn update(&mut self, _map: &Map) -> Option<Box<dyn GameObject>> {
-        if is_key_pressed(KeyCode::Up) {
-            self.selected_index = (self.selected_index + self.options.len() - 1) % self.options.len();
-        } else if is_key_pressed(KeyCode::Down) {
-            self.selected_index = (self.selected_index + 1) % self.options.len();
-        } else if is_key_pressed(KeyCode::Enter) {
-            match self.options[self.selected_index] {
-                _ => return Some(Box::new(Game::new())),
+fn menu_setup(mut commands: Commands) {
+    commands
+        .spawn((
+            Node {
+                width: percent(100),
+                height: percent(100),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                row_gap: px(20),
+                ..default()
+            },
+            DespawnOnExit(GameState::Menu),
+        ))
+        .with_children(|parent| {
+            for (action, text) in [(MenuButton::Play, "Play"), (MenuButton::Quit, "Quit")] {
+                parent.spawn((
+                    Button,
+                    action,
+                    Node {
+                        width: px(250),
+                        height: px(65),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    BackgroundColor(NORMAL_BUTTON),
+                    children![(
+                        Text::new(text),
+                        TextFont {
+                            font_size: FontSize::Px(40.0),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(0.9, 0.9, 0.9)),
+                    )],
+                ));
             }
-        }
-        None
-    }
+        });
+}
 
-    fn draw(&self, _resources: &Resources ,_map: &Map) {
-        clear_background(BLACK);
-
-        let (screen_width, screen_height) = (screen_width(), screen_height());
-        let (text_width, text_height) = (measure_text("Host Game", None, 30, 1.).width, measure_text("Host Game", None, 30, 1.).height);
-        let (center_x, center_y) = ((screen_width - text_width) / 2., (screen_height - text_height) / 2.);
-        
-        let option_height = 50.;
-        let total_height = self.options.len() as f32 * option_height;
-        let start_y = center_y - total_height / 2.0;
-
-        for (i, option) in self.options.iter().enumerate()  {
-            let y = start_y + i as f32 * option_height;
-
-            let color = if i == self.selected_index { YELLOW } else { WHITE };
-            draw_text(option.to_string(), center_x, y, 30., color)
+fn menu_action(
+    mut interaction_query: Query<
+        (&Interaction, &MenuButton, &mut BackgroundColor),
+        (Changed<Interaction>, With<Button>),
+    >,
+    mut app_exit: MessageWriter<AppExit>,
+    mut game_state: ResMut<NextState<GameState>>,
+) {
+    for (interaction, menu_button, mut color) in &mut interaction_query {
+        match *interaction {
+            Interaction::Pressed => match menu_button {
+                MenuButton::Play => game_state.set(GameState::InGame),
+                MenuButton::Quit => {
+                    app_exit.write(AppExit::Success);
+                }
+            },
+            Interaction::Hovered => *color = HOVERED_BUTTON.into(),
+            Interaction::None => *color = NORMAL_BUTTON.into(),
         }
     }
 }

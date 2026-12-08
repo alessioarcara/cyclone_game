@@ -1,88 +1,76 @@
+use std::f32::consts::FRAC_PI_2;
 
-use std::f32::consts::PI;
+use bevy::prelude::*;
 
-use macroquad::prelude::*;
+use super::{map::TILE_SIZE, player::PlayerInput, SimulationSet};
+use crate::GameState;
 
-use super::{Map, PlayerPosition, Geometry, Collidable, map::TILE_SIZE};
-use crate::{GameObject, Resources};
-
+/// The sword that keeps spinning around its player.
+#[derive(Component, Debug)]
 pub struct Weapon {
-    player_position: PlayerPosition,
-    width: f32,
-    height: f32,
-    rotation_speed: f32,
-    angle: f32,
-    is_colliding: bool
+    /// Direction of the blade, in radians, counter-clockwise from the x axis.
+    pub angle: f32,
+    /// Radians per simulation tick. Negative is clockwise.
+    pub rotation_speed: f32,
 }
 
 impl Weapon {
-    pub fn new(player_position: PlayerPosition, width: f32, height: f32, rotation_speed: f32) -> Self {
+    /// The sword texture is 16x32 and is drawn at 1.5 times its size.
+    pub const SPRITE_SIZE: Vec2 = Vec2::new(24., 48.);
+    pub const HITBOX_RADIUS: f32 = TILE_SIZE / 2.;
+    /// Distance of the hitbox centre from the player.
+    const HITBOX_OFFSET: f32 = TILE_SIZE / 2.;
+
+    pub fn new(rotation_speed: f32) -> Self {
         Self {
-            player_position,
-            width,
-            height,
+            angle: 0.,
             rotation_speed,
-            angle: 0.0,
-            is_colliding: false
         }
     }
 
-    pub fn change_weapon_rotation(&mut self) {
+    pub fn reverse_rotation(&mut self) {
         self.rotation_speed = -self.rotation_speed;
     }
-}
 
-impl GameObject for Weapon {
-    fn update(&mut self, _map: &Map) -> Option<Box<dyn GameObject>> {
-        self.angle += self.rotation_speed;
-        None 
-    }
-
-    fn draw(&self, resources: &Resources, _map: &Map) {
-        let pos = self.player_position.borrow();
-        let sword_texture = resources.get("weapon_sword").unwrap();
-        let sword_size = vec2(sword_texture.width() * 1.5, sword_texture.height() * 1.5);
-
-        if let Some(Geometry::Circle(x, y, r)) = self.hitbox().first() {
-            draw_circle_lines(*x, *y, *r, 1., if self.is_colliding { BLUE } else { RED })
-        }
-
-        draw_texture_ex(
-            sword_texture,
-            pos.x - sword_size.x / 2., 
-            pos.y,
-            WHITE, 
-            DrawTextureParams { 
-                dest_size: Some(sword_size),
-                rotation: self.angle - PI / 2., 
-                flip_y: true,
-                pivot: Some(*pos),
-                ..Default::default() 
-            }
-        );
+    /// Centre of the hitbox of a weapon held by a player at `player_position`.
+    pub fn hitbox_center(&self, player_position: Vec2) -> Vec2 {
+        player_position + Vec2::from_angle(self.angle) * Self::HITBOX_OFFSET
     }
 }
 
-impl Collidable for Weapon {
-    fn hitbox(&self) -> Vec<Geometry> {
-        let pos = self.player_position.borrow();
-        let offset = TILE_SIZE / 2.;
-        let (sin, cos) = self.angle.sin_cos();
+/// The sword image, a child of the player that holds the [`Weapon`].
+#[derive(Component)]
+pub struct WeaponSprite;
 
-        let rotated_offset = Vec2::new(offset * cos, offset * sin);
+pub struct WeaponPlugin;
 
-        vec![Geometry::Circle(pos.x + rotated_offset.x, pos.y + rotated_offset.y, offset)]
+impl Plugin for WeaponPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(FixedUpdate, rotate_weapons.in_set(SimulationSet::Movement))
+            .add_systems(
+                Update,
+                sync_weapon_sprites.run_if(in_state(GameState::InGame)),
+            );
     }
+}
 
-    fn is_colliding(&self) -> bool {
-        self.is_colliding
-    }
-
-    fn set_is_colliding(&mut self, is_colliding: bool) {
-        if self.is_colliding == false && is_colliding == true {
-            self.change_weapon_rotation()
-            
+fn rotate_weapons(mut weapons: Query<(&mut Weapon, &mut PlayerInput)>) {
+    for (mut weapon, mut input) in &mut weapons {
+        if std::mem::take(&mut input.flip_weapon) {
+            weapon.reverse_rotation();
         }
-       self.is_colliding = is_colliding; 
+        weapon.angle += weapon.rotation_speed;
+    }
+}
+
+fn sync_weapon_sprites(
+    weapons: Query<&Weapon>,
+    mut sprites: Query<(&ChildOf, &mut Transform), With<WeaponSprite>>,
+) {
+    for (child_of, mut transform) in &mut sprites {
+        if let Ok(weapon) = weapons.get(child_of.parent()) {
+            // The blade points up in the image, so angle 0 needs a quarter turn.
+            transform.rotation = Quat::from_rotation_z(weapon.angle - FRAC_PI_2);
+        }
     }
 }
